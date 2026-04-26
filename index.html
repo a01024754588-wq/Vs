@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>배구 시스템</title>
+
+<style>
+body { margin:0; display:flex; height:100vh; font-family:sans-serif; background: #000; color: #fff; overflow: hidden; }
+
+/* 메뉴 */
+.menu {
+  width:120px; background:#222; color:white;
+  display:flex; flex-direction:column; gap:10px; padding:10px;
+  border-right: 1px solid #444;
+}
+.menu button { padding:10px; cursor:pointer; background: #333; color: #fff; border: 1px solid #555; }
+
+.page { flex:1; display:none; flex-direction: row; }
+.active { display:flex; }
+
+.court { flex:1; display:flex; justify-content:center; align-items:center; position: relative; padding: 20px; }
+
+.inner-court {
+  position:relative;
+  width:100%; height:100%;
+  max-width:450px; max-height:810px; 
+  background:#f7c873; border:4px solid #333;
+  overflow: hidden;
+}
+
+.net { position:absolute; top:50%; width:100%; height:4px; background:black; z-index: 5; }
+
+/* 선수 아이콘 (70px) */
+.pos {
+  position:absolute;
+  width:70px; height:70px;
+  border-radius: 50%;
+  display:flex; justify-content:center; align-items:center;
+  color:white; cursor:pointer;
+  z-index: 10;
+  font-weight: bold;
+  font-size: 18px;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+  transform: translate(-50%, -50%); 
+}
+.pos:hover { transform: translate(-50%, -50%) scale(1.05); } 
+
+.bottom { background:#3498db; border: 3px solid #2980b9; } 
+.top { background:#e74c3c; border: 3px solid #c0392b; } 
+
+.selected { outline:5px solid yellow; box-shadow: 0 0 20px yellow; z-index: 11; }
+
+/* 위치 좌표 */
+.S2{top:40%;left:38%} .C2{top:40%;left:62%}
+.L2{top:30%;left:90%} .R2{top:30%;left:10%}
+.F2{top:23%;left:67%} .B2{top:23%;left:33%}
+.LB2{top:5%;left:85%} .CB2{top:5%;left:50%} .RB2{top:5%;left:15%}
+
+.C{bottom:32%;left:38%} .S{bottom:32%;left:62%}
+.L{bottom:24%;left:10%} .R{bottom:24%;left:90%}
+.F{bottom:17%;left:33%} .B{bottom:17%;left:67%}
+.LB{bottom:0%;left:15%} .CB{bottom:0%;left:50%} .RB{bottom:0%;left:85%}
+
+.panel { width:160px; background:#111; display:flex; flex-direction:column; gap:5px; padding:15px; border-left: 1px solid #444; }
+.panel button { padding: 12px; cursor: pointer; background: #222; color: #fff; border: 1px solid #444; }
+
+.stats-panel {
+  width:300px;
+  background:#111;
+  color:white;
+  padding:20px;
+  border-left: 1px solid #444;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overflow-y: auto;
+}
+.stats-panel h2 { margin: 0 0 10px 0; border-bottom: 2px solid #444; padding-bottom: 10px; }
+
+.bar-container { margin-bottom: 8px; }
+.bar-label { font-size: 13px; color: #ddd; margin-bottom: 3px; display: flex; justify-content: space-between; }
+.bar { height:18px; background:#333; position:relative; border-radius: 9px; overflow: hidden; }
+.fill { height:100%; background:#2ecc71; width: 0%; transition: width 0.3s; }
+.fill.fail { background: #e74c3c; }
+
+.mini-bar-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #ccc; margin-bottom: 5px;}
+.mini-bar-label { width: 110px; text-align: right;}
+.mini-bar-wrap { flex: 1; height: 8px; background: #222; border-radius: 4px; overflow: hidden;}
+.mini-bar-fill { height: 100%; background: #f39c12; width: 0%; transition: width 0.3s; }
+
+.dot {
+  position:absolute;
+  width:12px; height:12px;
+  border-radius:50%;
+  pointer-events:none;
+  transform: translate(-50%, -50%);
+  z-index: 15;
+}
+
+.heat-dot {
+  position:absolute;
+  width: 130px; height: 130px;
+  border-radius:50%;
+  pointer-events:none;
+  transform: translate(-50%, -50%);
+  z-index: 15;
+  background: radial-gradient(circle, rgba(255, 10, 10, 0.7) 0%, rgba(255, 120, 120, 0) 80%);
+  filter: blur(18px); 
+  mix-blend-mode: color-burn; 
+}
+
+.attack-waiting { cursor: crosshair !important; }
+.attack-waiting .inner-court { outline: 5px solid #e74c3c; }
+/* [중요] 공격 대기 모드일 때 아이콘이 클릭을 방해하지 않도록 설정 */
+.attack-waiting .pos { pointer-events: none; }
+</style>
+</head>
+
+<body>
+
+<div class="menu">
+  <button onclick="showPage(1)">기록</button>
+  <button onclick="showPage(2)">분포도</button>
+  <button onclick="showPage(3)">통계</button>
+  <button onclick="showPage(4)">밀도/구역</button>
+  <button onclick="resetAllData()" class="reset">초기화</button>
+</div>
+
+<div class="page active" id="page1">
+  <div class="court" id="court1"></div>
+  <div class="panel">
+    <h3>기록</h3>
+    <button onclick="record('서브')">서브 (1)</button>
+    <button onclick="record('서브범실')">서브범실 (2)</button>
+    <button onclick="record('서브에이스')">서브에이스 (3)</button>
+    <hr style="width:100%; border:1px solid #444;">
+    <button onclick="record('리시브')">리시브 (4)</button>
+    <button onclick="record('리시브범실')">리시브범실 (5)</button>
+    <button onclick="record('세팅(2단)')">세팅 (6)</button>
+    <hr style="width:100%; border:1px solid #444;">
+    <button onclick="record('공격성공')" style="color:#2ecc71;">공격성공 (7)</button>
+    <button onclick="record('공격실패')" style="color:#e74c3c;">공격실패 (8)</button>
+    <hr style="width:100%; border:1px solid #444;">
+    <button onclick="record('블로킹')">블로킹 (9)</button>
+    <button onclick="record('3단처리')">3단처리 (0)</button>
+  </div>
+</div>
+
+<div class="page" id="page2">
+  <div class="court" id="court2"></div>
+</div>
+
+<div class="page" id="page3">
+  <div class="court" id="court3"></div>
+  <div class="stats-panel" id="statsPanel">선수를 선택하세요</div>
+</div>
+
+<div class="page" id="page4">
+  <div class="court" id="court4"></div>
+  <div class="stats-panel" id="zoneStatsPanel">
+    <h2>구역별 공격 분포</h2>
+    <div id="zoneStatsContent">선수를 선택하세요</div>
+  </div>
+</div>
+
+<script>
+let selected=null;
+let selectedEl=null;
+let attackMode=false;
+let currentAttackType = null;
+
+const keyMap = {
+  // 파란팀
+  'q': 'L_bottom', 'w': 'C_bottom', 'e': 'S_bottom', 'r': 'R_bottom',
+  's': 'F_bottom', 'd': 'B_bottom', 'z': 'LB_bottom', 'x': 'CB_bottom', 'c': 'RB_bottom',
+  // 빨간팀
+  'y': 'L_top', 'u': 'C_top', 'i': 'S_top', 'o': 'R_top',
+  'j': 'F_top', 'k': 'B_top', 'n': 'LB_top', 'm': 'CB_top', ',': 'RB_top',
+  // 기능
+  '1': '서브', '2': '서브범실', '3': '서브에이스',
+  '4': '리시브', '5': '리시브범실', '6': '세팅(2단)',
+  '7': '공격성공', '8': '공격실패', '9': '블로킹', '0': '3단처리'
+};
+
+window.addEventListener('keydown', (e) => {
+  const key = e.key.toLowerCase();
+  if (!keyMap[key]) return;
+
+  if (['1','2','3','4','5','6','7','8','9','0'].includes(key)) {
+    record(keyMap[key]);
+  } else {
+    const targetId = keyMap[key];
+    const el = document.querySelector(`[data-id="${targetId}"]`);
+    if (el) handleSelect(el);
+  }
+});
+
+function showPage(n){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page'+n).classList.add('active');
+  if(n !== 1 && attackMode) cancelAttackMode();
+}
+
+function createCourt(id){
+  document.getElementById(id).innerHTML=`
+  <div class="inner-court">
+    <div class="net"></div>
+    <div class="pos bottom C" data-id="C_bottom">C</div>
+    <div class="pos bottom S" data-id="S_bottom">S</div>
+    <div class="pos bottom L" data-id="L_bottom">L</div>
+    <div class="pos bottom R" data-id="R_bottom">R</div>
+    <div class="pos bottom F" data-id="F_bottom">F</div>
+    <div class="pos bottom B" data-id="B_bottom">B</div>
+    <div class="pos bottom LB" data-id="LB_bottom">LB</div>
+    <div class="pos bottom CB" data-id="CB_bottom">CB</div>
+    <div class="pos bottom RB" data-id="RB_bottom">RB</div>
+    <div class="pos top C2" data-id="C_top">C</div>
+    <div class="pos top S2" data-id="S_top">S</div>
+    <div class="pos top L2" data-id="L_top">L</div>
+    <div class="pos top R2" data-id="R_top">R</div>
+    <div class="pos top F2" data-id="F_top">F</div>
+    <div class="pos top B2" data-id="B_top">B</div>
+    <div class="pos top LB2" data-id="LB_top">LB</div>
+    <div class="pos top CB2" data-id="CB_top">CB</div>
+    <div class="pos top RB2" data-id="RB_top">RB</div>
+  </div>`;
+}
+
+createCourt("court1"); createCourt("court2"); createCourt("court3"); createCourt("court4");
+
+function getStats(){ return JSON.parse(localStorage.getItem("stats")||"{}"); }
+function saveStats(d){ localStorage.setItem("stats",JSON.stringify(d)); }
+function getMap(){ return JSON.parse(localStorage.getItem("attackMap")||"{}"); }
+function saveMap(d){ localStorage.setItem("attackMap",JSON.stringify(d)); }
+
+document.addEventListener("click",(e)=>{
+  if(e.target.classList.contains("pos")){
+    if(attackMode) return;
+    handleSelect(e.target);
+  }
+});
+
+function handleSelect(el) {
+  if(selectedEl===el){
+    clearSelection();
+    return;
+  }
+  
+  // 공격 대기 중인데 선수 아이콘(단축키 포함)을 클릭/입력한 경우 -> 해당 위치에 점 찍기
+  if(attackMode) {
+    const rect = document.querySelector("#court1 .inner-court").getBoundingClientRect();
+    const x = (el.offsetLeft) / rect.width;
+    const y = (el.offsetTop) / rect.height;
+    recordAttackPoint(x, y);
+    return;
+  }
+
+  document.querySelectorAll('.pos').forEach(p=>p.classList.remove('selected'));
+  el.classList.add("selected");
+  selected=el.dataset.id;
+  selectedEl=el;
+
+  if(document.getElementById("page2").classList.contains("active")) showMap(selected);
+  if(document.getElementById("page3").classList.contains("active")) renderStats(selected);
+  if(document.getElementById("page4").classList.contains("active")) {
+      showHeatMap(selected);
+      renderZoneStats(selected);
+  }
+}
+
+function record(action){
+  if(!selected){ alert("선수 선택!"); return; }
+  let s=getStats();
+  if(!s[selected]) s[selected]={serve:0,serveFail:0,ace:0,receive:0,receiveFail:0,attack:0,attackFail:0,block:0,set:0,third:0};
+  let p=s[selected];
+  let isAtk = false;
+
+  if(action==="서브")p.serve++;
+  else if(action==="서브범실")p.serveFail++;
+  else if(action==="서브에이스")p.ace++;
+  else if(action==="리시브")p.receive++;
+  else if(action==="리시브범실")p.receiveFail++;
+  else if(action==="공격성공"){p.attack++; isAtk=true; currentAttackType='성공';}
+  else if(action==="공격실패"){p.attackFail++; isAtk=true; currentAttackType='실패';}
+  else if(action==="블로킹")p.block++;
+  else if(action==="세팅(2단)")p.set++;
+  else if(action==="3단처리")p.third++;
+
+  saveStats(s);
+  if(isAtk){
+      attackMode = true;
+      document.getElementById("court1").classList.add("attack-waiting");
+  } else { clearSelection(); }
+}
+
+function clearSelection() {
+    document.querySelectorAll('.pos').forEach(p=>p.classList.remove('selected'));
+    selected=null; selectedEl=null; attackMode=false;
+    document.getElementById("court1").classList.remove("attack-waiting");
+}
+
+function cancelAttackMode() { attackMode = false; document.getElementById("court1").classList.remove("attack-waiting"); }
+
+document.querySelector("#court1").addEventListener("click",(e)=>{
+    if(!attackMode || !selected) return;
+    let rect=document.querySelector("#court1 .inner-court").getBoundingClientRect();
+    let x=(e.clientX-rect.left)/rect.width;
+    let y=(e.clientY-rect.top)/rect.height;
+    recordAttackPoint(x, y);
+});
+
+function recordAttackPoint(x, y) {
+    let m=getMap();
+    if(!m[selected]) m[selected]=[];
+    let zid = getZoneId(x, y);
+    m[selected].push({x, y, type: currentAttackType, zone: zid}); 
+    saveMap(m);
+    clearSelection();
+}
+
+function getZoneId(x, y) {
+    let side = y < 0.5 ? 'Top' : 'Bottom';
+    let x_pos = x < 0.33 ? 'Left' : (x < 0.66 ? 'Center' : 'Right');
+    let y_ratio = (y % 0.5) / 0.5;
+    if (side === 'Top') {
+        let y_pos = y_ratio < 0.5 ? 'Bottom' : 'Top';
+        let x_pos_inv = x < 0.33 ? 'Right' : (x < 0.66 ? 'Center' : 'Left');
+        return `zone_${side}_${x_pos_inv}_${y_pos}`;
+    } else {
+        let y_pos = y_ratio < 0.5 ? 'Top' : 'Bottom';
+        return `zone_${side}_${x_pos}_${y_pos}`;
+    }
+}
+
+function showMap(id){
+  let court=document.querySelector("#court2 .inner-court");
+  court.querySelectorAll(".dot").forEach(el=>el.remove());
+  let d=getMap()[id]||[];
+  d.forEach(p=>{
+    let dot=document.createElement("div");
+    dot.className="dot"; dot.style.left=(p.x*100)+"%"; dot.style.top=(p.y*100)+"%";
+    dot.style.background = (p.type === '성공') ? "#2ecc71" : "#e74c3c";
+    court.appendChild(dot);
+  });
+}
+
+function renderStats(id){
+  let s=getStats()[id]||{};
+  let sT=(s.serve||0)+(s.ace||0)+(s.serveFail||0);
+  let rT=(s.receive||0)+(s.receiveFail||0);
+  let aT=(s.attack||0)+(s.attackFail||0);
+  let html = `<h2>${id} 통계</h2><h3>공격</h3>`;
+  html += renderBar("성공률", s.attack||0, aT, "");
+  html += renderBar("실패률", s.attackFail||0, aT, "fail");
+  html += `<h3>서브</h3>${renderBar("성공률", (s.serve||0)+(s.ace||0), sT, "")}`;
+  html += `<h3>리시브</h3>${renderBar("성공률", s.receive||0, rT, "")}`;
+  document.getElementById("statsPanel").innerHTML= html;
+  setTimeout(() => { document.querySelectorAll('#page3 .fill').forEach(el => el.style.width = el.getAttribute('data-width') + '%'); }, 10);
+}
+
+function renderBar(l, v, t, c) {
+    let p = t ? Math.round(v/t*100) : 0;
+    return `<div class="bar-container"><div class="bar-label"><span>${l}</span><span>${p}%</span></div><div class="bar"><div class="fill ${c}" data-width="${p}"></div></div></div>`;
+}
+
+function showHeatMap(id) {
+    let court=document.querySelector("#court4 .inner-court");
+    court.querySelectorAll(".heat-dot").forEach(el=>el.remove());
+    (getMap()[id]||[]).forEach(p=>{
+        let dot=document.createElement("div");
+        dot.className="heat-dot"; dot.style.left=(p.x*100)+"%"; dot.style.top=(p.y*100)+"%";
+        court.appendChild(dot);
+    });
+}
+
+function renderZoneStats(id) {
+    let attacks = getMap()[id]||[];
+    const zones = [
+        { id: 'zone_Top_Left_Top', label: '상대 좌측 상단' }, { id: 'zone_Top_Center_Top', label: '상대 중앙 상단' }, { id: 'zone_Top_Right_Top', label: '상대 우측 상단' },
+        { id: 'zone_Top_Left_Bottom', label: '상대 좌측 하단(네트)' }, { id: 'zone_Top_Center_Bottom', label: '상대 중앙 하단(네트)' }, { id: 'zone_Top_Right_Bottom', label: '상대 우측 하단(네트)' },
+        { id: 'zone_Bottom_Left_Top', label: '우리 좌측 상단(네트)' }, { id: 'zone_Bottom_Center_Top', label: '우리 중앙 상단(네트)' }, { id: 'zone_Bottom_Right_Top', label: '우리 우측 상단(네트)' },
+        { id: 'zone_Bottom_Left_Bottom', label: '우리 좌측 하단' }, { id: 'zone_Bottom_Center_Bottom', label: '우리 중앙 하단' }, { id: 'zone_Bottom_Right_Bottom', label: '우리 우측 하단' }
+    ];
+    let html = `<h2>${id} 구역 분포</h2>`;
+    zones.forEach(z => {
+        let count = attacks.filter(a => a.zone === z.id).length;
+        let pct = attacks.length ? Math.round(count/attacks.length*100) : 0;
+        html += `<div class="mini-bar-row"><div class="mini-bar-label">${z.label}</div><div class="mini-bar-wrap"><div class="mini-bar-fill" data-width="${pct}"></div></div><div style="width:30px; text-align:right;">${pct}%</div></div>`;
+    });
+    document.getElementById("zoneStatsContent").innerHTML = html;
+    setTimeout(() => { document.querySelectorAll('#page4 .mini-bar-fill').forEach(el => el.style.width = el.getAttribute('data-width') + '%'); }, 10);
+}
+
+function resetAllData(){ if(confirm("초기화할까요?")){ localStorage.clear(); location.reload(); } }
+</script>
+</body>
+</html>
